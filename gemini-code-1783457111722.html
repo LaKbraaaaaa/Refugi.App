@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Refugi.app — Temperatura en vivo de Buenos Aires</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-deep: #0E141B;
+    --bg-panel: #171F29;
+    --bg-panel-2: #1D2733;
+    --accent-heat: #FF6B45;
+    --accent-heat-dim: #7A3D2B;
+    --accent-cool: #45C4C0;
+    --text-primary: #F4F0E6;
+    --text-muted: #8B93A0;
+    --line: rgba(244,240,230,0.10);
+    --line-strong: rgba(244,240,230,0.18);
+    --radius: 10px;
+  }
+
+  *{ box-sizing: border-box; }
+  html{ scroll-behavior: smooth; }
+  body{
+    margin:0;
+    background: var(--bg-deep);
+    color: var(--text-primary);
+    font-family: 'Inter', sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  a{ color: inherit; text-decoration: none; }
+
+  .wrap{
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 0 32px;
+  }
+
+  .ambient{
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background:
+      radial-gradient(ellipse 60% 40% at 80% 0%, rgba(255,107,69,0.10), transparent 60%),
+      radial-gradient(ellipse 50% 35% at 10% 15%, rgba(69,196,192,0.08), transparent 60%),
+      var(--bg-deep);
+  }
+
+  /* NAV */
+  header.nav{
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    backdrop-filter: blur(10px);
+    background: rgba(14,20,27,0.75);
+    border-bottom: 1px solid var(--line);
+  }
+  .nav-inner{
+    display:flex;
+    align-items:center;
+    justify-content: space-between;
+    padding: 18px 32px;
+    max-width: 1180px;
+    margin: 0 auto;
+  }
+  .logo{
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    font-size: 1.05rem;
+    letter-spacing: -0.01em;
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .logo .dot{
+    width:8px; height:8px; border-radius:50%;
+    background: var(--accent-heat);
+    box-shadow: 0 0 0 4px rgba(255,107,69,0.15);
+  }
+  .nav-links{
+    display:flex;
+    gap: 28px;
+    font-size: 0.88rem;
+    color: var(--text-muted);
+  }
+  .nav-links a{ transition: color .2s ease; }
+  .nav-links a:hover{ color: var(--text-primary); }
+  .nav-cta{
+    font-size: 0.82rem;
+    font-weight: 600;
+    padding: 9px 16px;
+    border-radius: 20px;
+    background: var(--text-primary);
+    color: var(--bg-deep);
+    white-space: nowrap;
+  }
+
+  /* HERO */
+  .hero{
+    padding: 96px 0 72px;
+    display:grid;
+    gap: 56px;
+  }
+  .eyebrow{
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent-cool);
+    display:flex;
+    align-items:center;
+    gap:10px;
+    margin-bottom: 18px;
+  }
+  h1.title{
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    font-size: clamp(2.6rem, 6vw, 4.4rem);
+    line-height: 1.03;
+    letter-spacing: -0.02em;
+    margin: 0 0 22px;
+    max-width: 14ch;
+  }
+  h1.title .soft{ color: var(--text-muted); font-weight: 500; }
+  p.subhead{
+    font-size: clamp(1.02rem, 1.4vw, 1.2rem);
+    color: var(--text-muted);
+    max-width: 46ch;
+    line-height: 1.55;
+    margin: 0 0 34px;
+  }
+  .hero-ctas{
+    display:flex;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .btn-primary{
+    background: var(--accent-heat);
+    color: #1A0E09;
+    font-weight: 600;
+    font-size: 0.94rem;
+    padding: 14px 26px;
+    border-radius: 8px;
+    border: none;
+    cursor:pointer;
+    transition: transform .18s ease, box-shadow .18s ease;
+  }
+  .btn-primary:hover:not(:disabled){
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(255,107,69,0.28);
+  }
+  .btn-primary:disabled{
+    background: #2D3748;
+    color: #718096;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+  .btn-secondary{
+    background: transparent;
+    color: var(--text-primary);
+    font-weight: 600;
+    font-size: 0.94rem;
+    padding: 14px 22px;
+    border-radius: 8px;
+    border: 1px solid var(--line-strong);
+    transition: border-color .18s ease, background .18s ease;
+  }
+  .btn-secondary:hover{
+    border-color: var(--accent-cool);
+    background: rgba(69,196,192,0.06);
+  }
+
+  /* FLIP BOARD */
+  .board-shell{
+    border: 1px solid var(--line);
+    background: linear-gradient(180deg, var(--bg-panel), var(--bg-panel-2));
+    border-radius: 14px;
+    padding: 22px 22px 18px;
+  }
+  .board-header{
+    display:flex;
+    justify-content: space-between;
+    align-items:center;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 16px;
+  }
+  .board-grid{
+    display:grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 10px;
+  }
+  .city-slat{
+    background: var(--bg-deep);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 14px 14px 12px;
+  }
+  .city-slat .city-name{
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    font-weight: 500;
+    margin-bottom: 10px;
+  }
+  .flip-digits{
+    font-family: 'IBM Plex Mono', monospace;
+    font-weight: 600;
+    font-size: 1.7rem;
+  }
+
+  /* SECTIONS GENERAL */
+  section.how-it-works, section.cities, section.refugios, section.waitlist{
+    padding: 80px 0;
+    border-top: 1px solid var(--line);
+  }
+  .section-head{
+    max-width: 56ch;
+    margin-bottom: 48px;
+  }
+  .section-eyebrow{
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent-heat);
+    margin-bottom: 12px;
+  }
+  h2.section-title{
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 600;
+    font-size: clamp(1.6rem, 3vw, 2.2rem);
+    margin: 0 0 14px;
+  }
+  .section-desc{
+    color: var(--text-muted);
+    line-height: 1.6;
+  }
+
+  /* CÓMO FUNCIONA CARDS */
+  .steps-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 20px;
+  }
+  .step-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 28px;
+  }
+  .step-num {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.85rem;
+    color: var(--accent-cool);
+    margin-bottom: 16px;
+    font-weight: 600;
+  }
+  .step-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 1.2rem;
+    font-weight: 600;
+    margin: 0 0 10px;
+  }
+  .step-text {
+    font-size: 0.9rem;
+    color: var(--text-muted);
+    line-height: 1.6;
+  }
+
+  /* CITIES GRID REFORZADA */
+  .city-grid{
+    display:grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 14px;
+  }
+  .city-card{
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 20px;
+    background: var(--bg-panel);
+  }
+  .city-card .partido{
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+  }
+  .city-card .cname{
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 600;
+    font-size: 1.05rem;
+  }
+  .city-card .ctemp{
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 1.9rem;
+    font-weight: 600;
+    margin-top: 10px;
+  }
+  .city-card .cond{
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    margin-top: 4px;
+  }
+
+  /* REFUGIOS GRID MAXIMA */
+  .refugios-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 20px;
+    margin-top: 24px;
+  }
+  .refugio-card {
+    background: linear-gradient(135deg, var(--bg-panel), var(--bg-panel-2));
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 250px;
+  }
+  .refugio-tag {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.68rem;
+    color: var(--accent-cool);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  .refugio-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 1.15rem;
+    font-weight: 600;
+    margin: 0 0 8px;
+  }
+  .refugio-desc {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    line-height: 1.5;
+    margin-bottom: 20px;
+  }
+  .btn-visit {
+    width: 100%;
+    text-align: center;
+    background: transparent;
+    color: var(--text-primary);
+    border: 1px solid var(--line-strong);
+    padding: 12px 16px;
+    border-radius: 6px;
+    font-size: 0.88rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s, color 0.2s;
+  }
+  .btn-visit:hover {
+    background: var(--accent-cool);
+    color: var(--bg-deep);
+    border-color: var(--accent-cool);
+  }
+
+  /* WAITLIST */
+  .waitlist-inner{
+    max-width: 560px;
+    margin: 0 auto;
+    text-align: center;
+  }
+  .waitlist-form{
+    display:flex;
+    gap: 10px;
+    max-width: 450px;
+    margin: 24px auto 0;
+  }
+  .waitlist-form input{
+    flex:1;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    padding: 13px 16px;
+    color: var(--text-primary);
+  }
+  .waitlist-form input:focus{
+    border-color: var(--accent-cool);
+    outline: none;
+  }
+  .status-msg {
+    margin-top: 14px;
+    font-size: 0.88rem;
+    font-weight: 500;
+  }
+  .status-success { color: var(--accent-cool); }
+  .status-error { color: var(--accent-heat); }
+
+  /* FOOTER WATERMARK */
+  footer{
+    padding: 32px;
+    border-top: 1px solid var(--line);
+    display:flex;
+    justify-content: space-between;
+    align-items: center;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    max-width: 1180px;
+    margin: 0 auto;
+  }
+  .footer-left {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .watermark {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    opacity: 0.65;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+  .credits {
+    text-align: center;
+    padding: 18px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    opacity: 0.5;
+  }
+</style>
+</head>
+<body>
+<div class="ambient"></div>
+
+<header class="nav">
+  <div class="nav-inner">
+    <div class="logo"><span class="dot"></span>refugi.app</div>
+    <nav class="nav-links">
+      <a href="#como-funciona">Cómo funciona</a>
+      <a href="#ciudades">Ciudades</a>
+      <a href="#refugios">Refugios</a>
+      <a href="#proponer">Proponer Ciudad</a>
+    </nav>
+    <a class="nav-cta" href="#proponer">Sumate</a>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="hero">
+    <div>
+      <div class="eyebrow">Provincia de Buenos Aires — En Vivo</div>
+      <h1 class="title">La temperatura real de <span class="soft">cada rincón bonaerense.</span></h1>
+      <p class="subhead">Refugi.app junta los datos de estaciones meteorológicas en tiempo real. Sin promedios inventados, sin demoras.</p>
+      <div class="hero-ctas">
+        <a class="btn-primary" href="#proponer">Sugerir mi ciudad</a>
+        <a class="btn-secondary" href="#ciudades">Ver ciudades</a>
+      </div>
+    </div>
+
+    <div class="board-shell">
+      <div class="board-header">
+        <span id="update-timestamp">Cargando estaciones en tiempo real...</span>
+        <span>Muestreo: Automático</span>
+      </div>
+      <div class="board-grid" id="board-grid"></div>
+    </div>
+  </section>
+
+  <section class="how-it-works" id="como-funciona">
+    <div class="section-head">
+      <div class="section-eyebrow">Infraestructura</div>
+      <h2 class="section-title">¿Cómo funciona Refugi.app?</h2>
+      <p class="section-desc">Diseñamos una arquitectura limpia que opera sin servidores intermedios costosos ni retrasos artificiales.</p>
+    </div>
+    <div class="steps-grid">
+      <div class="step-card">
+        <div class="step-num">01 / CONEXIÓN ASÍNCRONA</div>
+        <h3 class="step-title">Consulta de Red</h3>
+        <p class="step-text">Cada 25 segundos, el navegador del usuario consulta directamente a los servidores abiertos globales usando coordenadas fijas.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-num">02 / PROCESAMIENTO VIVO</div>
+        <h3 class="step-title">Inyección Atómica</h3>
+        <p class="step-text">JavaScript procesa los códigos de clima y renderiza la temperatura redondeada en los casilleros correspondientes al instante.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-num">03 / ACCIÓN SOCIAL</div>
+        <h3 class="step-title">Geolocalización Directa</h3>
+        <p class="step-text">Vinculamos las ciudades críticas con herramientas de respuesta rápida para derivación urbana inmediata hacia centros de contención.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="cities" id="ciudades">
+    <div class="section-head">
+      <div class="section-eyebrow">Mapa de Estaciones</div>
+      <h2 class="section-title">Temperaturas en la Provincia</h2>
+      <p class="section-desc">Monitoreo completo directo de la red pública global.</p>
+    </div>
+    <div class="city-grid" id="city-grid"></div>
+  </section>
+
+  <section class="refugios" id="refugios">
+    <div class="section-head">
+      <div class="section-eyebrow">Asistencia Ciudadana</div>
+      <h2 class="section-title">Refugios cerca de tu ciudad</h2>
+      <p class="section-desc">Puntos y redes formales de resguardo, atención integral y contención social.</p>
+    </div>
+    <div class="refugios-grid">
+      
+      <div class="refugio-card">
+        <div>
+          <div class="refugio-tag">Chivilcoy</div>
+          <h3 class="refugio-title">Hogar de Protección Integral</h3>
+          <p class="refugio-desc">Centro formal y refugio interdisciplinario municipal acondicionado para brindar albergue técnico, alimentación y resguardo seguro.</p>
+        </div>
+        <a href="https://www.google.com/maps/search/?api=1&query=Hogar+de+Proteccion+Integral+Chivilcoy+Buenos+Aires" target="_blank"><button class="btn-visit">Visitar en Google Maps</button></a>
+      </div>
+
+      <div class="refugio-card">
+        <div>
+          <div class="refugio-tag">Mar del Plata</div>
+          <h3 class="refugio-title">Centro Albergue "El Campito"</h3>
+          <p class="refugio-desc">Parador oficial de General Pueyrredón abierto para personas en situación de calle. Brinda camas, abrigo y duchas sanitarias.</p>
+        </div>
+        <a href="https://www.google.com/maps/search/?api=1&query=El+Campito+Asistencia+Social+Mar+del+Plata" target="_blank"><button class="btn-visit">Visitar en Google Maps</button></a>
+      </div>
+
+      <div class="refugio-card">
+        <div>
+          <div class="refugio-tag">Luján</div>
+          <h3 class="refugio-title">Hogar de Atención Especializada</h3>
+          <p class="refugio-desc">Dispositivo de contención y alojamiento municipal para la recepción de ciudadanos en extrema vulnerabilidad y riesgo social.</p>
+        </div>
+        <a href="http://googleusercontent.com/maps.google.com/lujan" target="_blank"><button class="btn-visit">Visitar en Google Maps</button></a>
+      </div>
+
+      <div class="refugio-card">
+        <div>
+          <div class="refugio-tag">Bahía Blanca</div>
+          <h3 class="refugio-title">Refugio Social Municipal</h3>
+          <p class="refugio-desc">Centro de pernocte invernal articulado por la Secretaría de Desarrollo Social. Ofrece cena, camas y control sanitario básico.</p>
+        </div>
+        <a href="http://googleusercontent.com/maps.google.com/bahiablanca" target="_blank"><button class="btn-visit">Visitar en Google Maps</button></a>
+      </div>
+
+      <div class="refugio-card">
+        <div>
+          <div class="refugio-tag">La Plata</div>
+          <h3 class="refugio-title">Parador Municipal Calle 7</h3>
+          <p class="refugio-desc">Espacio estatal equipado para la asistencia las 24 horas a personas sin techo. Cuenta con insumos de higiene y camas.</p>
+        </div>
+        <a href="http://googleusercontent.com/maps.google.com/laplata" target="_blank"><button class="btn-visit">Visitar en Google Maps</button></a>
+      </div>
+
+      <div class="refugio-card">
+        <div>
+          <div class="refugio-tag">Junín</div>
+          <h3 class="refugio-title">Refugio Invernal Interdisciplinario</h3>
+          <p class="refugio-desc">Complejo municipal de plazas adaptadas para hombres y mujeres adultos en situación de desamparo durante olas extremas de frío.</p>
+        </div>
+        <a href="http://googleusercontent.com/maps.google.com/junin" target="_blank"><button class="btn-visit">Visitar en Google Maps</button></a>
+      </div>
+
+      <div class="refugio-card">
+        <div>
+          <div class="refugio-tag">Tandil</div>
+          <h3 class="refugio-title">Red de Paradores Comunitarios</h3>
+          <p class="refugio-desc">Puntos estratégicos coordinados con asistencia social directa para pernocte y raciones calientes en invierno.</p>
+        </div>
+        <a href="http://googleusercontent.com/maps.google.com/tandil" target="_blank"><button class="btn-visit">Visitar en Google Maps</button></a>
+      </div>
+
+      <div class="refugio-card">
+        <div>
+          <div class="refugio-tag">Pergamino</div>
+          <h3 class="refugio-title">Centro de Contención de Emergencia</h3>
+          <p class="refugio-desc">Espacio transitorio acondicionado para brindar abrigo, contención profesional y articulación de salud municipal.</p>
+        </div>
+        <a href="http://googleusercontent.com/maps.google.com/pergamino" target="_blank"><button class="btn-visit">Visitar en Google Maps</button></a>
+      </div>
+
+      <div class="refugio-card">
+        <div>
+          <div class="refugio-tag">Necochea</div>
+          <h3 class="refugio-title">Albergue y Parador Necochea</h3>
+          <p class="refugio-desc">Centro asistencial de contingencia civil para resguardo nocturno de personas afectadas por vulnerabilidad de vivienda.</p>
+        </div>
+        <a href="http://googleusercontent.com/maps.google.com/necochea" target="_blank"><button class="btn-visit">Visitar en Google Maps</button></a>
+      </div>
+
+      <div class="refugio-card">
+        <div>
+          <div class="refugio-tag">Olavarría</div>
+          <h3 class="refugio-title">Hogar de Tránsito Municipal</h3>
+          <p class="refugio-desc">Centro estatal de resguardo social para la estadía a corto plazo de ciudadanos con problemáticas habitacionales críticas.</p>
+        </div>
+        <a href="http://googleusercontent.com/maps.google.com/olavarria" target="_blank"><button class="btn-visit">Visitar en Google Maps</button></a>
+      </div>
+
+      <div class="refugio-card">
+        <div>
+          <div class="refugio-tag">San Nicolás</div>
+          <h3 class="refugio-title">Dispositivo de Abrigo y Pernocte</h3>
+          <p class="refugio-desc">Punto de atención inmediata coordinado por operadores de calle sanitarios del municipio nicoleño.</p>
+        </div>
+        <a href="http://googleusercontent.com/maps.google.com/sannicolas" target="_blank"><button class="btn-visit">Visitar en Google Maps</button></a>
+      </div>
+
+      <div class="refugio-card">
+        <div>
+          <div class="refugio-tag">Azul</div>
+          <h3 class="refugio-title">Centro de Contención Social Azul</h3>
+          <p class="refugio-desc">Espacio de apoyo y estadía de emergencia coordinado por redes comunitarias y de acción social local.</p>
+        </div>
+        <a href="http://googleusercontent.com/maps.google.com/azul" target="_blank"><button class="btn-visit">Visitar en Google Maps</button></a>
+      </div>
+
+    </div>
+  </section>
+
+  <section class="waitlist" id="proponer">
+    <div class="waitlist-inner">
+      <div class="section-eyebrow">Formulario Oficial</div>
+      <h2>Sugerí una nueva ciudad para la web</h2>
+      <p>Colocá tu correo abajo para enviarle tu propuesta directamente a los administradores.</p>
+      
+      <div class="waitlist-form">
+        <input type="email" id="user-email" placeholder="Ingresá tu correo electrónico" required>
+        <button class="btn-primary" id="btn-submit-form" onclick="enviarSugerenciaAsincrona()">Enviar Correo</button>
+      </div>
+      <div id="form-status-msg" class="status-msg"></div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="footer-left">
+    <div>© 2026 Refugi.app</div>
+    <div class="watermark">Hecho 100% con Claude y con Gemini</div>
+  </div>
+  <div>Hecho para la Provincia de Buenos Aires</div>
+</footer>
+
+<div class="credits">Desarrollado por los alumnos: Lautaro Marcón, Santiago Scelsa, Melany Rojas y Haydee Martinez</div>
+
+<script>
+  // Base de datos expandida masivamente a 24 localidades bonaerenses
+  const citiesDatabase = [
+    { name: "Chivilcoy", partido: "Chivilcoy", lat: -34.8950, lon: -60.0170, isBoard: true },
+    { name: "Luján", partido: "Luján", lat: -34.5700, lon: -59.1100, isBoard: true },
+    { name: "Mar del Plata", partido: "Gral. Pueyrredón", lat: -37.9977, lon: -57.5483, isBoard: true },
+    { name: "Bahía Blanca", partido: "Bahía Blanca", lat: -38.7183, lon: -62.2662, isBoard: true },
+    { name: "La Plata", partido: "La Plata", lat: -34.9205, lon: -57.9536, isBoard: true },
+    { name: "Junín", partido: "Junín", lat: -34.5950, lon: -60.9400, isBoard: true },
+    { name: "Tandil", partido: "Tandil", lat: -37.3281, lon: -59.1364, isBoard: false },
+    { name: "Pergamino", partido: "Pergamino", lat: -33.8940, lon: -60.5750, isBoard: false },
+    { name: "Necochea", partido: "Necochea", lat: -38.5550, lon: -58.7400, isBoard: false },
+    { name: "Olavarría", partido: "Olavarría", lat: -36.8920, lon: -60.3200, isBoard: false },
+    { name: "San Nicolás", partido: "San Nicolás", lat: -33.3350, lon: -60.2100, isBoard: false },
+    { name: "Azul", partido: "Azul", lat: -36.7800, lon: -59.8600, isBoard: false },
+    // Nuevas ciudades agregadas para completar la base de datos provincial
+    { name: "Mercedes", partido: "Mercedes", lat: -34.6514, lon: -59.4307, isBoard: false },
+    { name: "Zárate", partido: "Zárate", lat: -34.0981, lon: -59.0244, isBoard: false },
+    { name: "Balcarce", partido: "Balcarce", lat: -37.8483, lon: -58.2550, isBoard: false },
+    { name: "San Pedro", partido: "San Pedro", lat: -33.6792, lon: -59.6672, isBoard: false },
+    { name: "Lobos", partido: "Lobos", lat: -35.1847, lon: -59.0889, isBoard: false },
+    { name: "Navarro", partido: "Navarro", lat: -35.0053, lon: -59.2778, isBoard: false },
+    { name: "Las Flores", partido: "Las Flores", lat: -36.0139, lon: -59.0986, isBoard: false },
+    { name: "Saladillo", partido: "Saladillo", lat: -35.6375, lon: -59.7778, isBoard: false },
+    { name: "Bragado", partido: "Bragado", lat: -35.1189, lon: -60.4906, isBoard: false },
+    { name: "Chacabuco", partido: "Chacabuco", lat: -34.6425, lon: -60.4739, isBoard: false },
+    { name: "Lincoln", partido: "Lincoln", lat: -34.8664, lon: -61.5303, isBoard: false },
+    { name: "Bolívar", partido: "Bolívar", lat: -36.2333, lon: -61.1167, isBoard: false }
+  ];
+
+  function getWeatherCondition(code) {
+    if (code === 0) return "Despejado";
+    if ([1, 2, 3].includes(code)) return "Parcialmente nublado";
+    if ([45, 48].includes(code)) return "Neblina";
+    if ([51, 53, 55, 61, 63, 65].includes(code)) return "Lluvia ligera";
+    if ([95, 96, 99].includes(code)) return "Tormenta eléctrica";
+    return "Nublado";
+  }
+
+  const boardGrid = document.getElementById('board-grid');
+  const cityGridEl = document.getElementById('city-grid');
+  const boardState = citiesDatabase.filter(c => c.isBoard);
+
+  boardState.forEach((c, idx) => {
+    const slat = document.createElement('div');
+    slat.className = 'city-slat';
+    slat.innerHTML = `
+      <div class="city-name">${c.name}</div>
+      <div class="flip-digits" id="board-temp-${idx}">--°C</div>
+    `;
+    boardGrid.appendChild(slat);
+  });
+
+  citiesDatabase.forEach((c, index) => {
+    const card = document.createElement('div');
+    card.className = 'city-card';
+    card.innerHTML = `
+      <div class="partido">${c.partido}</div>
+      <div class="cname">${c.name}</div>
+      <div class="ctemp" id="grid-temp-${index}">--°C</div>
+      <div class="cond" id="grid-cond-${index}">Cargando...</div>
+    `;
+    cityGridEl.appendChild(card);
+  });
+
+  async function fetchWeatherData() {
+    try {
+      const lats = citiesDatabase.map(c => c.lat).join(',');
+      const lons = citiesDatabase.map(c => c.lon).join(',');
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current_weather=true`;
+
+      const response = await fetch(url);
+      const data = await response.json();
+      const results = Array.isArray(data) ? data : [data];
+
+      citiesDatabase.forEach((city, index) => {
+        const tempValue = Array.isArray(data) ? results[index].current_weather.temperature : data[index].current_weather.temperature;
+        const codeValue = Array.isArray(data) ? results[index].current_weather.weathercode : data[index].current_weather.weathercode;
+        
+        const currentTemp = Math.round(tempValue);
+        const conditionText = getWeatherCondition(codeValue);
+
+        document.getElementById(`grid-temp-${index}`).innerHTML = `${currentTemp}°C`;
+        document.getElementById(`grid-cond-${index}`).textContent = conditionText;
+
+        const boardIdx = boardState.findIndex(b => b.name === city.name);
+        if (boardIdx !== -1) {
+          document.getElementById(`board-temp-${boardIdx}`).innerHTML = `${currentTemp}°C`;
+        }
+      });
+
+      const now = new Date();
+      document.getElementById('update-timestamp').textContent = `Sincronizado: ${now.toLocaleTimeString('es-AR')}`;
+    } catch (error) {
+      console.error(error);
+    }
+  }
+
+  // --- ANTISPAM COOLDOWN 24 HS ---
+  const COOLDOWN_TIME = 24 * 60 * 60 * 1000;
+
+  function verificarBloqueoFormulario() {
+    const ultimoEnvio = localStorage.getItem('ultimo_envio_refugiapp');
+    const btnSubmit = document.getElementById('btn-submit-form');
+    const statusMsg = document.getElementById('form-status-msg');
+
+    if (ultimoEnvio) {
+      const tiempoTranscurrido = Date.now() - parseInt(ultimoEnvio);
+      if (tiempoTranscurrido < COOLDOWN_TIME) {
+        const tiempoRestanteMs = COOLDOWN_TIME - tiempoTranscurrido;
+        const horasRestantes = Math.ceil(tiempoRestanteMs / (1000 * 60 * 60));
+        
+        btnSubmit.disabled = true;
+        statusMsg.className = "status-msg status-error";
+        statusMsg.textContent = `Ya enviaste una sugerencia. Bloqueo anti-spam activo. Podrás enviar otra en ${horasRestantes} hs.`;
+        return true;
+      }
+    }
+    btnSubmit.disabled = false;
+    return false;
+  }
+
+  async function enviarSugerenciaAsincrona() {
+    const emailInput = document.getElementById('user-email');
+    const statusMsg = document.getElementById('form-status-msg');
+    const btnSubmit = document.getElementById('btn-submit-form');
+    
+    if(verificarBloqueoFormulario()) return;
+
+    const emailVal = emailInput.value.trim();
+    if(!emailVal || !emailVal.includes('@')) {
+      statusMsg.className = "status-msg status-error";
+      statusMsg.textContent = "Por favor, ingresá un correo electrónico válido.";
+      return;
+    }
+
+    btnSubmit.disabled = true;
+    statusMsg.className = "status-msg";
+    statusMsg.textContent = "Enviando sugerencia oficial...";
+
+    try {
+      const response = await fetch("https://formspree.io/f/xoqggrle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          _to: "lautaro987789@gmail.com",
+          email: emailVal,
+          mensaje: "El usuario solicita evaluar e implementar su ciudad en la plataforma Refugi.app."
+        })
+      });
+
+      if (response.ok) {
+        statusMsg.className = "status-msg status-success";
+        statusMsg.textContent = "¡Sugerencia enviada con éxito! Activando bloqueo anti-spam de 24 horas.";
+        emailInput.value = "";
+        
+        localStorage.setItem('ultimo_envio_refugiapp', Date.now().toString());
+        verificarBloqueoFormulario();
+      } else {
+        throw new Error();
+      }
+    } catch (error) {
+      statusMsg.className = "status-msg status-error";
+      statusMsg.textContent = "Error al conectar con el servidor. Recordá verificar el formulario en tu panel.";
+      btnSubmit.disabled = false;
+    }
+  }
+
+  fetchWeatherData();
+  setInterval(fetchWeatherData, 25000);
+  verificarBloqueoFormulario();
+</script>
+</body>
+</html>
